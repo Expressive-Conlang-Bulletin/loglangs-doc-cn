@@ -24,4 +24,4 @@ python3 tools/build.py --recipe large  # 构建大字版
 
 `community` 收到合并、默认分支（当前 `master`）更新时，有源稿 Markdown 变动或新纳入的提交以 `rebuild:` 开头才构建。也可以从同仓库的维护 PR 预览。`standard` 版的每份 PDF 都作为独立文件上传。 [PDF 构建记录](https://github.com/Expressive-Conlang-Bulletin/loglangs-doc-cn/actions/workflows/build-pdfs.yml)
 
-发布时，在合并到 `master` 的 **合并提交标题** 开头写 `release:`。该提交触发构建，成功后以构建启动的 UTC 时间生成版本（例如 `v20261129T120000Z`），并把同一次构建的 PDF 逐个附到 Release。 [正式发行](https://github.com/Expressive-Conlang-Bulletin/loglangs-doc-cn/releases)
+在合并到 `master` 的 **合并提交标题** 开头写 `release:` 可发布默认版。用 `release-<recipe>:` 可选择 [已有配方](../tools/layout/recipes.json)。例如 `release-large:` 只构建大字版，生成 `v20261129T120000Z-large` 标签和 `lojban-cll-typst-large.pdf` 等独立附件。版本时间使用构建启动的 UTC 时间。日常 PR 预览、社区版和普通 `rebuild:` 均构建默认版。 [正式发行](https://github.com/Expressive-Conlang-Bulletin/loglangs-doc-cn/releases)
