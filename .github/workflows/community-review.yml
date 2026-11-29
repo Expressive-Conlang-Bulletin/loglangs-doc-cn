@@ -83,6 +83,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OPENAI_API_KEY: ${{ secrets.COMMUNITY_OPENAI_API_KEY }}
+          REVIEW_BASE_URL: ${{ secrets.COMMUNITY_REVIEW_BASE_URL }}
+          REVIEW_API_KEY: ${{ secrets.COMMUNITY_REVIEW_API_KEY }}
           REVIEW_MODEL: ${{ vars.COMMUNITY_REVIEW_MODEL }}
           REVIEW_MONTHLY_MICROUSD: ${{ vars.COMMUNITY_REVIEW_MONTHLY_MICROUSD }}
           REVIEW_DAILY: ${{ vars.COMMUNITY_REVIEW_DAILY }}

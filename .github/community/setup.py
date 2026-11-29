@@ -60,6 +60,8 @@ def audit(gh, repo, policy):
         raise Stop("GitHub repository administration permission is required.")
     if repo["private"] or repo["owner"]["type"] != "Organization":
         raise Stop("This setup requires a public organization repository with GitHub merge queues.")
+    if repo.get("has_pull_requests") is False or repo.get("pull_request_creation_policy") == "collaborators_only":
+        raise Stop("Allow pull request creation by everyone before enabling community reviews.")
     if repo["default_branch"] not in ("main", "master") or repo.get("allow_merge_commit") is not True:
         raise Stop("Enable merge commits and keep main or master as the default branch.")
     if repo.get("has_pages") or gh.call("/hooks?per_page=1"):
@@ -80,8 +82,13 @@ def audit(gh, repo, policy):
 
 def equivalent(actual, expected):
     if isinstance(expected, dict):
-        return isinstance(actual, dict) and all(key in actual and equivalent(actual[key], value)
-                                                for key, value in expected.items())
+        if not isinstance(actual, dict):
+            return False
+        # GitHub omits the entire update rule parameters on readback when
+        # fork syncing is disabled, even if false was explicitly submitted.
+        if actual.get("type") == "update" and "parameters" not in actual:
+            actual = {**actual, "parameters": {"update_allows_fetch_and_merge": False}}
+        return all(key in actual and equivalent(actual[key], value) for key, value in expected.items())
     if isinstance(expected, list):
         return isinstance(actual, list) and len(actual) == len(expected) and all(
             any(equivalent(candidate, item) for candidate in actual) for item in expected)
