@@ -1,0 +1,45 @@
+\setcounter{secnumdepth}{0}
+\setcounter{tocdepth}{2}
+\pagestyle{plain}
+% Reserve room for three-digit page numbers in the contents.
+\makeatletter
+\renewcommand{\@pnumwidth}{2.6em}
+\renewcommand{\@tocrmarg}{3.4em}
+\makeatother
+\setlength{\emergencystretch}{2em}
+% Keep tables and verbatim blocks at the 12 pt edition's sizes.
+\newcommand{\BookDenseFont}{\fontsize{10.95pt}{13.6pt}\selectfont}
+\newcommand{\BookWideTableFont}{\fontsize{10pt}{12pt}\selectfont}
+\newcommand{\BookScriptFont}{\fontsize{8pt}{9.5pt}\selectfont}
+\fvset{breaklines,breakanywhere,breakautoindent=false,fontsize=\BookDenseFont}
+
+\newcommand{\BookBeginSubscript}{\leavevmode\lower .45ex\hbox\bgroup\BookScriptFont}
+\newcommand{\BookBeginSuperscript}{\leavevmode\raise .7ex\hbox\bgroup\BookScriptFont}
+\newcommand{\BookEndScript}{\egroup}
+
+\newcommand{\BookFigure}[1]{%
+  \par\noindent\makebox[\linewidth][c]{%
+    \adjustbox{max totalsize={.82\linewidth}{.60\textheight}}{\includegraphics{#1}}%
+  }\par
+}
+
+\ExplSyntaxOn
+\cs_new_protected:Npn \BookInlineCode #1
+  {
+    % Let code adjoining Chinese punctuation start a new line.
+    \leavevmode\hskip0pt\relax
+    \group_begin:
+    \ttfamily
+    \tl_set:Nn \l_tmpa_tl {#1}
+    \tl_replace_all:Nnn \l_tmpa_tl {~} {\space\allowbreak}
+    \tl_replace_all:Nnn \l_tmpa_tl {/} {/\allowbreak}
+    \tl_use:N \l_tmpa_tl
+    \group_end:
+  }
+\ExplSyntaxOff
+
+\newcommand{\BookTitle}[1]{%
+  \hypersetup{pdftitle={#1}}%
+  {\centering\Huge\bfseries#1\par}%
+  \vspace{.65em}%
+}

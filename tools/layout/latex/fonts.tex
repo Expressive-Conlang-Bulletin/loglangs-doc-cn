@@ -1,0 +1,17 @@
+\directlua{
+  local symbols = {"Noto Sans Symbols:", "Noto Sans Symbols 2:", "Noto Sans Math:"}
+  luaotfload.add_fallback("book-text", {"Noto Serif:", table.unpack(symbols)})
+  luaotfload.add_fallback("book-sans", {"Noto Sans:", table.unpack(symbols)})
+  luaotfload.add_fallback("book-code", {"Noto Sans Mono:", "Noto Sans:", table.unpack(symbols)})
+}
+\setmainfont{lmroman12-regular.otf}[BoldFont=lmroman12-bold.otf,
+  ItalicFont=lmroman12-italic.otf,BoldItalicFont=lmroman10-bolditalic.otf,
+  SlantedFont=lmromanslant12-regular.otf,Ligatures=TeXOff,RawFeature={fallback=book-text}]
+\setsansfont{lmsans12-regular.otf}[BoldFont=lmsans10-bold.otf,
+  ItalicFont=lmsans12-oblique.otf,BoldItalicFont=lmsans10-boldoblique.otf,
+  Ligatures=TeXOff,RawFeature={fallback=book-sans}]
+\setmonofont{lmmono12-regular.otf}[BoldFont=lmmonolt10-bold.otf,
+  ItalicFont=lmmono10-italic.otf,BoldItalicFont=lmmonolt10-boldoblique.otf,Ligatures=TeXOff,
+  RawFeature={fallback=book-code}]
+\newfontfamily\BookIpaFont{Charis SIL}[Ligatures=TeXOff]
+\tracinglostchars=3

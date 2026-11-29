@@ -1,0 +1,12 @@
+\newcommand{\BookFront}[2]{%
+  \hypertarget{#1}{}%
+  \markdownInput[renderers={headingOne={\BookTitle{##1}},
+    headingTwo={\section{##1}}, headingThree={\subsection{##1}},
+    headingFour={\subsubsection{##1}}}]{#2}%
+}
+\newcommand{\BookContents}[1]{%
+  \clearpage\hypertarget{#1}{}\tableofcontents\clearpage
+}
+\newcommand{\BookChapter}[3]{%
+  \par\hypertarget{#1}{}\markdownInput[shiftHeadings=#2]{#3}\par
+}

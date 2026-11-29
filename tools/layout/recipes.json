@@ -1,0 +1,11 @@
+{
+  "standard": {
+    "body_pt": 12,
+    "margin": { "x": 18, "y": 17, "unit": "mm" }
+  },
+  "large": {
+    "body_pt": 14,
+    "margin": { "x": 28, "y": 28, "unit": "pt" },
+    "footer_skip_pt": 18
+  }
+}

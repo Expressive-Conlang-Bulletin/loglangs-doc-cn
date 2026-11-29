@@ -1,0 +1,45 @@
+\pdfstringdefDisableCommands{%
+  \def\markdownRendererCodeSpan#1{#1}%
+  \def\markdownRendererInlineHtmlTag#1{}%
+}
+
+\ExplSyntaxOn
+\cs_new_protected:Npn \BookHtml #1
+  {
+    \str_case:nnF {#1}
+      {
+        {<sub>}  {\BookBeginSubscript}
+        {</sub>} {\BookEndScript}
+        {<sup>}  {\BookBeginSuperscript}
+        {</sup>} {\BookEndScript}
+        {<span~lang="und-fonipa">} {\group_begin:\BookIpaFont}
+        {</span>} {\group_end:}
+        {</a>} {}
+      }
+      {
+        \regex_extract_once:nnNTF { \A <a \s+ (?:id|name)="([^"]+)"> \Z } {#1} \l_tmpa_seq
+          { \hypertarget{\seq_item:Nn \l_tmpa_seq {2}}{} }
+          { \PackageError{loglangs-doc-cn}{Unmapped~HTML~tag~#1}{} }
+      }
+  }
+\ExplSyntaxOff
+
+\markdownSetup{
+  html,
+  hybrid=false,
+  pipeTables,
+  fencedCode,
+  strikeThrough,
+  renderers = {
+    headingOne = {\section{#1}},
+    headingTwo = {\subsection{#1}},
+    headingThree = {\subsubsection{#1}},
+    headingFour = {\paragraph{#1}},
+    headingFive = {\subparagraph{#1}},
+    link = {\BookLink{#1}{#2}{#3}{#4}},
+    image = {\BookImage{#1}{#2}{#3}{#4}},
+    inlineHtmlTag = {\BookHtml{#1}},
+    codeSpan = {\BookInlineCode{#1}},
+    table = {\BookTable{#1}{#2}{#3}},
+  },
+}

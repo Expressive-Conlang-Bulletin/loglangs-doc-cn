@@ -1,0 +1,23 @@
+\definecolor{BookLinkColor}{HTML}{25506B}
+\hypersetup{colorlinks,linkcolor=BookLinkColor,urlcolor=BookLinkColor}
+
+\ExplSyntaxOn
+\prop_new:N \g_book_links_prop
+\prop_new:N \g_book_images_prop
+\cs_new:Npn \BookChar #1 { \char_generate:nn {#1} {12} }
+\cs_new_protected:Npn \BookLinkTarget #1#2 { \prop_gput:Nen \g_book_links_prop {#1} {#2} }
+\cs_new_protected:Npn \BookImageTarget #1#2 { \prop_gput:Nee \g_book_images_prop {#1} {#2} }
+
+\cs_new_protected:Npn \BookLink #1#2#3#4
+  {
+    \prop_get:NeNTF \g_book_links_prop { \tl_to_str:n {#3} } \l_tmpa_tl
+      { \hyperlink{\l_tmpa_tl}{#1} }
+      { \href{#3}{#1} }
+  }
+\cs_new_protected:Npn \BookImage #1#2#3#4
+  {
+    \prop_get:NeNTF \g_book_images_prop { \tl_to_str:n {#3} } \l_tmpa_tl
+      { \BookFigure{\l_tmpa_tl} }
+      { \PackageError{loglangs-doc-cn}{Unmapped~image~#3}{} }
+  }
+\ExplSyntaxOff
