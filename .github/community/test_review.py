@@ -29,7 +29,7 @@ class FakeGitHub:
             "number": 7, "node_id": "PR_7", "state": "open", "merged": False, "draft": False,
             "base": {"ref": "community", "sha": BASE, "repo": {"full_name": self.repo}},
             "head": {"sha": HEAD, "repo": {"full_name": "first-timer/fork"}},
-            "labels": [], "user": {"id": 34}, "mergeable": True, "merge_commit_sha": MERGE,
+            "labels": [], "user": {"id": 34}, "mergeable": True,
             "changed_files": 1, "additions": 1, "deletions": 1,
         }
         self.path = "books/translation.txt"
@@ -79,6 +79,10 @@ class FakeGitHub:
 
     def tip(self, branch):
         return {review.COMMUNITY: self.changed_base, review.STATE: self.ledger_tip}[branch]
+
+    def test_merge(self, number):
+        assert number == 7
+        return MERGE
 
     def commit(self, sha):
         if sha == BASE:
@@ -299,6 +303,12 @@ class ReviewTest(unittest.TestCase):
         ]}):
             with self.assertRaisesRegex(review.Stop, "unique paths"):
                 gh.tree(TREE)
+
+    def test_github_uses_test_merge_ref_with_current_rest_version(self):
+        gh = review.GitHub(self.gh.repo, "mock-token")
+        with patch.object(gh, "call", return_value={"ref": "refs/pull/7/merge", "object": {"sha": MERGE}}) as call:
+            self.assertEqual(gh.test_merge(7), MERGE)
+            call.assert_called_once_with("/git/ref/pull/7/merge")
 
     def test_rulesets_and_workflow_isolate_official_and_external_code(self):
         history, official, queue = setup.rulesets()

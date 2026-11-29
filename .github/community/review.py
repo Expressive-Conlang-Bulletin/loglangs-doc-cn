@@ -130,11 +130,22 @@ class GitHub:
             raise Stop("GitHub refused the merge queue operation. See the PR and its rules.")
         return result["data"]
 
-    def tip(self, branch):
-        ref = self.call("/git/ref/heads/" + urllib.parse.quote(branch, safe="/"))
-        if ref["ref"] != f"refs/heads/{branch}":
+    def ref(self, name):
+        ref = self.call("/git/ref/" + urllib.parse.quote(name, safe="/"))
+        if ref["ref"] != f"refs/{name}":
             raise Stop("Unexpected GitHub ref.")
         return oid(ref["object"]["sha"])
+
+    def tip(self, branch):
+        return self.ref(f"heads/{branch}")
+
+    def test_merge(self, number):
+        try:
+            return self.ref(f"pull/{number}/merge")
+        except HTTPFailure as exc:
+            if exc.status == 404:
+                raise Stop("GitHub has not prepared a clean merge. Wait or resolve conflicts.") from None
+            raise
 
     def commit(self, sha):
         commit = self.call(f"/git/commits/{oid(sha)}")
@@ -306,10 +317,10 @@ def preflight(gh, pr, policy):
         raise Stop("This PR deletes substantial content. Split it or request manual review.")
     if sum(integer(pr[key], 0, 10_000_000) for key in ("additions", "deletions")) > policy["max_changes"]:
         raise Stop("This PR exceeds the line limit. Split it or request manual review.")
-    if pr.get("mergeable") is not True or not pr.get("merge_commit_sha"):
+    if pr.get("mergeable") is not True:
         raise Stop("GitHub has not prepared a clean merge. Wait or resolve conflicts.")
     base, head = oid(pr["base"]["sha"]), oid(pr["head"]["sha"])
-    candidate = gh.commit(pr["merge_commit_sha"])
+    candidate = gh.commit(gh.test_merge(pr["number"]))
     if [parent["sha"] for parent in candidate["parents"]] != [base, head]:
         raise Stop("The base or head changed. The current revision will be checked again.")
     snap = Snapshot(pr["number"], head, base, oid(candidate["tree"]["sha"]), policy["version"])
