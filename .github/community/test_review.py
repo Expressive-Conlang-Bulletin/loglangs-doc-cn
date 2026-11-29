@@ -339,6 +339,18 @@ class ReviewTest(unittest.TestCase):
             self.assertNotEqual(first, review.settings(backend=backend)["version"])
         self.assertNotEqual(first, self.policy["version"])
 
+    def test_endpoint_check_sends_one_small_request(self):
+        base_url = "https://model.example.invalid/v1"
+        with patch.object(review, "openai", return_value=ACCEPT) as call:
+            review.check_backend(self.policy, base_url, "gateway-key")
+            call.assert_called_once()
+            token, payload, bound = call.call_args.args
+            self.assertEqual(token, "gateway-key")
+            self.assertEqual(call.call_args.kwargs["base_url"], base_url)
+            self.assertEqual(payload["max_output_tokens"], 512)
+            self.assertLess(bound, 4096)
+            self.assertEqual(payload["tools"], [])
+
     def test_environment_must_pin_the_official_branch(self):
         gh = Mock()
         gh.tip.return_value = BASE
@@ -380,13 +392,17 @@ class ReviewTest(unittest.TestCase):
         self.assertIn("branches: [main, master]", workflow)
         self.assertIn("deployment: false", workflow)
         self.assertNotIn("id-token:", workflow)
-        self.assertEqual(workflow.count("ref: ${{ github.sha }}"), 3)
-        self.assertEqual(workflow.count("persist-credentials: false"), 3)
+        self.assertEqual(workflow.count("ref: ${{ github.sha }}"), 4)
+        self.assertEqual(workflow.count("persist-credentials: false"), 4)
         read_only, reviewer = workflow.split("\n  review:\n")
         self.assertNotIn("secrets.", read_only)
         for secret in ("COMMUNITY_OPENAI_API_KEY", "COMMUNITY_REVIEW_BASE_URL", "COMMUNITY_REVIEW_API_KEY"):
             self.assertIn(f"secrets.{secret}", reviewer)
         self.assertNotIn("vars.COMMUNITY_REVIEW_BASE_URL", workflow)
+        backend_check = workflow.split("\n  check-backend:\n")[1]
+        self.assertIn("github.run_attempt == '1'", backend_check)
+        self.assertNotIn(": write", backend_check)
+        self.assertNotIn("GH_TOKEN:", backend_check)
 
     def test_ruleset_readback_keeps_fork_updates_blocked(self):
         access = setup.rulesets()[1]["rules"][0]
