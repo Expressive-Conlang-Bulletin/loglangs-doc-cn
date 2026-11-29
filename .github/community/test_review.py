@@ -318,6 +318,12 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(workflow.count("persist-credentials: false"), 3)
         self.assertEqual(workflow.count("secrets."), 1)
 
+    def test_ruleset_readback_keeps_fork_updates_blocked(self):
+        access = setup.rulesets()[1]["rules"][0]
+        self.assertTrue(setup.equivalent({"type": "update"}, access))
+        self.assertFalse(setup.equivalent({"type": "update", "parameters": {
+            "update_allows_fetch_and_merge": True}}, access))
+
 
 if __name__ == "__main__":
     unittest.main()
