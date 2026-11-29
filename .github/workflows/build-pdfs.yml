@@ -33,16 +33,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             python3-venv imagemagick \
-            texlive-luatex texlive-lang-chinese texlive-latex-extra lmodern \
+            texlive-luatex texlive-lang-chinese texlive-lang-japanese texlive-latex-extra lmodern \
             fonts-arphic-gkai00mp fonts-noto-cjk fonts-noto-core fonts-noto-mono fonts-sil-charis
+          cd "$RUNNER_TEMP"
           archive=typst-x86_64-unknown-linux-musl.tar.xz
           curl --fail --silent --show-error --location \
             "https://github.com/typst/typst/releases/download/v0.15.1/$archive" \
-            --output "$RUNNER_TEMP/$archive"
-          cd "$RUNNER_TEMP"
+            --output "$archive"
           echo 'a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c  typst-x86_64-unknown-linux-musl.tar.xz' | sha256sum --check
           tar -xf "$archive"
           echo "$RUNNER_TEMP/typst-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+          font_archive=NotoSansSymbols2-v2.005.zip
+          curl --fail --silent --show-error --location \
+            "https://github.com/notofonts/symbols/releases/download/NotoSansSymbols2-v2.005/$font_archive" \
+            --output "$font_archive"
+          echo '4e73a9b6645eb4547dacff965179a4920ea92c3e640bb8e4ed7f4ea93a48e121  NotoSansSymbols2-v2.005.zip' | sha256sum --check
+          font_dir="$HOME/.local/share/fonts"
+          mkdir -p "$font_dir"
+          unzip -p "$font_archive" NotoSansSymbols2/hinted/ttf/NotoSansSymbols2-Regular.ttf > "$font_dir/NotoSansSymbols2-Regular.ttf"
+          fc-cache -f "$font_dir"
 
       - name: Build and collect the PDFs
         run: |
