@@ -1,0 +1,22 @@
+{
+  "project": "Simplified Chinese translations of logical-language reference grammars and textbooks, including Lojban, Eberban and Toaq. The repository contains manuscripts, illustrations and local typesetting tools.",
+  "protected_paths": [".github", ".circleci", ".gitlab-ci.yml", ".gitmodules", ".gitattributes", ".gitignore", ".lfsconfig", ".devcontainer", "Jenkinsfile", "CONTRIBUTING.md", "SECURITY.md", "netlify.toml", "vercel.json"],
+  "protected_names": ["AGENTS.md", "CODEOWNERS", ".gitconfig", ".gitmodules", ".gitattributes", ".npmrc", ".pypirc", ".netrc"],
+  "protected_name_prefixes": [".env", "id_rsa", "id_ed25519"],
+  "max_files": 12,
+  "max_changes": 500,
+  "max_deletions": 150,
+  "max_blob_bytes": 262144,
+  "max_blob_lines": 10000,
+  "max_input_tokens": 20000,
+  "max_output_tokens": 2000,
+  "monthly_microusd": 5000000,
+  "daily_reviews": 20,
+  "daily_author_reviews": 3,
+  "scan_size": 12,
+  "audited_workflows": [".github/workflows/community-review.yml"],
+  "models": {
+    "gpt-6-luna": {"input_microusd_per_mtok": 100000, "output_microusd_per_mtok": 500000, "reasoning": "none"}
+  },
+  "default_model": "gpt-6-luna"
+}

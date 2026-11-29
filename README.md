@@ -5,6 +5,12 @@
 - [《Toaq 参考语法》](books/toaq-reference-grammar/README.md)
 - [《Toaq 轻松学》](books/toaq-with-ease/README.md)
 
+## 正式版与社区版
+
+`master` 是正式版，也是本仓库的默认分支。[`community` 社区版](https://github.com/Expressive-Conlang-Bulletin/loglangs-doc-cn/tree/community)持续接收贡献，可能包含未经人工核订的译文。
+
+任何人都可以参与。自动审查启用后，合理的小幅修改通常会由机器人接纳，无需等待仓库所有者逐一审批。请从社区版建立修改分支，将 PR 的 **base** 选为 `community`。提交步骤见[贡献指南](CONTRIBUTING.md)，也可以直接打开[以 `community` 为目标的 PR 创建入口](https://github.com/Expressive-Conlang-Bulletin/loglangs-doc-cn/compare/community...community?expand=1)。
+
 ## 编辑译稿
 
 每本书的 `README.md` 提供阅读目录和原文链接。可编辑的 Markdown 源稿在 `books/<书名>/manuscript/` 中，按文件名前缀的数字顺序阅读和合订。书中引用的插图存放在各自的 `figures/` 中。
