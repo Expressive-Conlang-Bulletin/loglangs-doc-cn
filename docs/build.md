@@ -1,0 +1,23 @@
+# 构建与排版
+
+## 源稿与模板
+
+- 每本书在 `books/<书名>/`。`README.md` 记录目录和原文链接，`manuscript/` 的 Markdown 按文件名前缀顺序合订，插图放在 `figures/`。
+- [构建脚本](../tools/build.py)校验表格、章节锚点和书内链接，再为两套排版器生成入口和 PDF。可用普通 Markdown 链接指向其他章节，或用 `<a id="section-01"></a>` 固定小节的链接目标。
+- [排版配方](../tools/layout/recipes.json)共用 A4 纸张，`standard` 为 12 pt，`large` 为 14 pt。字号和边距在配方里调整，段落、表格和 Markdown 渲染规则在 [Typst 模板](../tools/layout/typst/)和 [LaTeX 模板](../tools/layout/latex/)里调整。
+- 中文字形使用 Noto CJK 与文鼎简中楷，西文使用 Latin Modern，补充符号使用 Noto，IPA 使用 Charis SIL。需用 IPA 字体排版的转写用 `<span lang="und-fonipa">` 标记。
+
+## 构建
+
+需要 Python 3、Typst 0.15 或更新版本、带 `markdown` 和 `ctex` 的 TeX Live（LuaLaTeX），以及上述字体。CLL 的 GIF 插图需要 ImageMagick。Typst 首次编译会获取固定版本的 `cmarker`。
+
+```sh
+python3 -m pip install -r tools/requirements.txt
+python3 tools/build.py                 # 构建全部书籍
+python3 tools/build.py lojban-cll        # 只构建指定书籍
+python3 tools/build.py --recipe large  # 构建大字版
+```
+
+默认产物在 `dist/<书名>/`，大字版在 `dist/large/<书名>/`。每本书的 `typst/` 和 `tex/` 内都有对应的排版入口、PDF、源稿和模板。
+
+GitHub Actions 随正式分支更新构建 `standard` 版，并将两套 PDF 打包为 `book-pdfs` Artifact。同仓库的维护 PR 也可预览构建。 [PDF 构建记录](https://github.com/Expressive-Conlang-Bulletin/loglangs-doc-cn/actions/workflows/build-pdfs.yml)

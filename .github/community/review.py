@@ -454,6 +454,19 @@ def openai(token, payload, bound, *, base_url=OPENAI_BASE_URL):
     return verdict(result)
 
 
+def check_backend(policy, base_url, token):
+    if not token:
+        raise Stop("The protected review environment has no model API key.")
+    empty_sha = "0" * 40
+    sample = Snapshot(0, empty_sha, empty_sha, empty_sha, policy["version"])
+    changes = [{"path": "books/example/manuscript/01.md", "change": "edited",
+                "diff": ["@@ -1 +1 @@\n", "-本章介绍语法的基本结抅。\n", "+本章介绍语法的基本结构。\n"]}]
+    payload = review_payload(sample, changes, policy)
+    payload["max_output_tokens"] = min(payload["max_output_tokens"], 512)
+    openai(token, payload, input_bound(payload, policy), base_url=base_url)
+    print("The model endpoint returned a valid structured review.")
+
+
 EMPTY = {"schema": 1, "month": "", "day": "", "held": 0, "calls": 0, "authors": {}}
 
 
@@ -669,7 +682,9 @@ def run(gh, policy, number, simulate, token, retry, guard, *, model_call=openai)
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--simulate", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--simulate", action="store_true")
+    modes.add_argument("--check-backend", action="store_true")
     args = parser.parse_args()
     try:
         event_name = os.environ["GITHUB_EVENT_NAME"]
@@ -679,13 +694,19 @@ def main():
         inputs = event.get("inputs") or {}
         number = integer(int(inputs["pr"]), 1, 10_000_000) if inputs.get("pr") else None
         retry = os.environ["GITHUB_RUN_ID"] if number and inputs.get("retry_failed") == "true" else ""
-        gh = GitHub(os.environ["GITHUB_REPOSITORY"], os.environ.get("GH_TOKEN", ""))
         backend = (OPENAI_BASE_URL, "") if args.simulate else model_backend()
         base_url, token = backend
         policy = settings(backend=backend)
         official = event["repository"]["default_branch"]
         if os.environ["GITHUB_REF"] != f"refs/heads/{official}" or official not in ("main", "master"):
             raise Stop("Unexpected Actions ref.")
+        if args.check_backend:
+            if (event_name != "workflow_dispatch" or inputs.get("check_backend") != "true"
+                    or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"):
+                raise Stop("The endpoint check requires a new, explicit manual run.")
+            check_backend(policy, base_url, token)
+            return 0
+        gh = GitHub(os.environ["GITHUB_REPOSITORY"], os.environ.get("GH_TOKEN", ""))
         run(gh, policy, number, args.simulate, token, retry,
             lambda: protections(gh, official, oid(os.environ["GITHUB_SHA"]), policy),
             model_call=lambda key, payload, bound: openai(key, payload, bound, base_url=base_url))

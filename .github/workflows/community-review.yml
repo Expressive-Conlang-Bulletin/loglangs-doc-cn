@@ -9,6 +9,10 @@ on:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
     inputs:
+      check_backend:
+        description: Check the model endpoint once without changing PRs or the ledger
+        type: boolean
+        default: false
       pr:
         description: Optional community PR number
         type: string
@@ -39,7 +43,7 @@ jobs:
 
   simulate:
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.simulate &&
+      github.event_name == 'workflow_dispatch' && inputs.simulate && !inputs.check_backend &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -58,7 +62,7 @@ jobs:
   review:
     if: >-
       (github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && !inputs.simulate)) &&
+      (github.event_name == 'workflow_dispatch' && !inputs.simulate && !inputs.check_backend)) &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       vars.COMMUNITY_REVIEW_MODE == 'merge'
     runs-on: ubuntu-24.04
@@ -91,3 +95,26 @@ jobs:
           REVIEW_DAILY_AUTHOR: ${{ vars.COMMUNITY_REVIEW_DAILY_AUTHOR }}
           REVIEW_MAX_INPUT_TOKENS: ${{ vars.COMMUNITY_REVIEW_MAX_INPUT_TOKENS }}
           REVIEW_MAX_OUTPUT_TOKENS: ${{ vars.COMMUNITY_REVIEW_MAX_OUTPUT_TOKENS }}
+
+  check-backend:
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.check_backend && github.run_attempt == '1' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment:
+      name: community-review
+      deployment: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: python3 -B .github/community/review.py --check-backend
+        env:
+          OPENAI_API_KEY: ${{ secrets.COMMUNITY_OPENAI_API_KEY }}
+          REVIEW_BASE_URL: ${{ secrets.COMMUNITY_REVIEW_BASE_URL }}
+          REVIEW_API_KEY: ${{ secrets.COMMUNITY_REVIEW_API_KEY }}
+          REVIEW_MODEL: ${{ vars.COMMUNITY_REVIEW_MODEL }}

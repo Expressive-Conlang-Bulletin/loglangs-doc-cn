@@ -225,10 +225,13 @@ def build(book: Path, description: dict, output: Path, env: dict[str, str]) -> N
         )
 
         tex_images = description["images"].copy()
+        imagemagick = "magick"
+        if os.name != "nt" and not shutil.which(imagemagick):
+            imagemagick = shutil.which("convert") or imagemagick
         for url, image in tex_images.items():
             if Path(image).suffix.lower() == ".gif":
                 png = Path(image).with_suffix(".gif.png").as_posix()
-                run(["magick", f"{image}[0]", png], tex, env)
+                run([imagemagick, f"{image}[0]", png], tex, env)
                 tex_images[url] = png
         slug = book.name
         (tex / f"{slug}.tex").write_text(

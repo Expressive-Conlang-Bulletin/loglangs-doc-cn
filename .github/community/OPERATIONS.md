@@ -33,6 +33,8 @@ gh secret set COMMUNITY_REVIEW_API_KEY --env community-review --repo Expressive-
 
 审查程序会在写入公开结果前移除模型理由里出现的已知地址、主机、路径和密钥。地址或密钥变化会使旧的审查结果失效。模型服务会收到预检通过的公开改动。［[GitHub Environment Secrets 文档](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#creating-secrets-for-an-environment)］
 
+要验证连通性，在 Actions → **Community review** → **Run workflow** 选择默认分支并勾选 `check_backend`。这会用只读 GitHub 权限发送一次固定的示例，可能产生一次 API 费用。PR 审查的配额账本只记录正式审查。
+
 ## 日常操作
 
 | 操作 | 做法 |
