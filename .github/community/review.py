@@ -4,6 +4,8 @@ import base64
 import binascii
 import difflib
 import hashlib
+import hmac
+import http.client
 import json
 import math
 import os
@@ -21,6 +23,7 @@ from pathlib import Path
 COMMUNITY = "community"
 STATE = "community-review-state"
 ENVIRONMENT = "community-review"
+OPENAI_BASE_URL = "https://api.openai.com/v1"
 WORKFLOW = ".github/workflows/community-review.yml"
 STATUS = "community/semantic-review"
 ACTIONS_APP = 15368
@@ -96,7 +99,7 @@ def request(origin, token, method, path, payload=None, limit=4_000_000, timeout=
             data = response.read(limit + 1)
     except urllib.error.HTTPError as exc:
         raise HTTPFailure(exc.code) from None
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
         raise Stop("API request failed or timed out.") from None
     if len(data) > limit:
         raise Stop("API response exceeded its size limit. Please request manual review.")
@@ -235,7 +238,25 @@ def integer(value, minimum=0, maximum=100_000_000):
     return value
 
 
-def settings():
+def model_backend():
+    base_url = os.environ.get("REVIEW_BASE_URL", "")
+    key = os.environ.get("REVIEW_API_KEY", "")
+    if not base_url and not key:
+        return OPENAI_BASE_URL, os.environ.get("OPENAI_API_KEY", "")
+    if not base_url or not key:
+        raise Stop("Configure both custom model Environment secrets before enabling reviews.")
+    try:
+        url = urllib.parse.urlsplit(base_url)
+        port = url.port  # Validate explicit ports before attempting a request.
+        if (url.scheme != "https" or not url.hostname or url.username is not None
+                or port == 0 or re.search(r"[\x00-\x20\x7f\\?#]", base_url)):
+            raise ValueError
+    except ValueError:
+        raise Stop("The custom model base URL must be HTTPS, with no credentials, query, or fragment.") from None
+    return base_url.rstrip("/"), key
+
+
+def settings(*, backend=None):
     policy = json.loads(SOURCE.with_name("policy.json").read_text())
     overrides = {"monthly_microusd": "MONTHLY_MICROUSD", "daily_reviews": "DAILY",
                  "daily_author_reviews": "DAILY_AUTHOR", "max_input_tokens": "MAX_INPUT_TOKENS",
@@ -258,6 +279,12 @@ def settings():
         "monthly_microusd", "daily_reviews", "daily_author_reviews", "scan_size", "models", "price")}
     policy["version"] = digest([hashlib.sha256(SOURCE.read_bytes()).hexdigest(), semantic,
                                 policy["price"]["reasoning"]])
+    if backend and backend[0] != OPENAI_BASE_URL:
+        base_url, key = backend
+        # The review version is public. Key the digest so it does not expose
+        # a guessable fingerprint of the configured endpoint.
+        policy["version"] = hmac.new(key.encode(), encode([policy["version"], base_url]),
+                                     hashlib.sha256).hexdigest()
     return policy
 
 
@@ -404,10 +431,10 @@ def verdict(value):
     return {**value, "reason": reason}
 
 
-def openai(token, payload, bound):
-    response = request("https://api.openai.com", token, "POST", "/v1/responses",
+def openai(token, payload, bound, *, base_url=OPENAI_BASE_URL):
+    response = request(base_url, token, "POST", "/responses",
                        payload, limit=100_000, timeout=45)
-    if response.get("status") != "completed":
+    if not isinstance(response, dict) or response.get("status") != "completed":
         raise Stop("The model did not complete the review.")
     content = [part for item in response["output"] if item["type"] == "message"
                for part in item["content"]]
@@ -415,7 +442,16 @@ def openai(token, payload, bound):
         raise Stop("The model declined to provide a complete structured result.")
     integer(response["usage"]["input_tokens"], 1, bound)
     integer(response["usage"]["output_tokens"], 1, payload["max_output_tokens"])
-    return verdict(json.loads(content[0]["text"]))
+    result = json.loads(content[0]["text"])
+    if isinstance(result, dict) and isinstance(result.get("reason"), str):
+        secrets = [token]
+        if base_url != OPENAI_BASE_URL:
+            url = urllib.parse.urlsplit(base_url)
+            secrets += [base_url, url.netloc, url.hostname, url.path]
+        for secret in secrets:
+            if secret:
+                result["reason"] = re.sub(re.escape(secret), "已隐藏", result["reason"], flags=re.IGNORECASE)
+    return verdict(result)
 
 
 EMPTY = {"schema": 1, "month": "", "day": "", "held": 0, "calls": 0, "authors": {}}
@@ -588,7 +624,7 @@ def merge(gh, pr, snap, result, final_guard, wait=time.sleep):
     # GitHub owns the final ref update and invalidates superseded merge groups.
 
 
-def run(gh, policy, number, simulate, token, retry, guard):
+def run(gh, policy, number, simulate, token, retry, guard, *, model_call=openai):
     if not simulate:
         guard()
         if not token:
@@ -608,7 +644,8 @@ def run(gh, policy, number, simulate, token, retry, guard):
                 continue
             binding = f"Head `{snap.head[:12]}` · Base `{snap.base[:12]}` · Policy `{snap.version[:12]}`"
             guard()
-            result = model_review(gh, snap, changes, policy, pr["user"]["id"], token, retry)
+            result = model_review(gh, snap, changes, policy, pr["user"]["id"], token, retry,
+                                  model_call=model_call)
             decision, reason = result["decision"], result["reason"]
             reason = f"`{reason}`"
             if decision == "accept" and result["risk"] != "low":
@@ -643,12 +680,15 @@ def main():
         number = integer(int(inputs["pr"]), 1, 10_000_000) if inputs.get("pr") else None
         retry = os.environ["GITHUB_RUN_ID"] if number and inputs.get("retry_failed") == "true" else ""
         gh = GitHub(os.environ["GITHUB_REPOSITORY"], os.environ.get("GH_TOKEN", ""))
-        policy = settings()
+        backend = (OPENAI_BASE_URL, "") if args.simulate else model_backend()
+        base_url, token = backend
+        policy = settings(backend=backend)
         official = event["repository"]["default_branch"]
         if os.environ["GITHUB_REF"] != f"refs/heads/{official}" or official not in ("main", "master"):
             raise Stop("Unexpected Actions ref.")
-        run(gh, policy, number, args.simulate, os.environ.get("OPENAI_API_KEY", ""), retry,
-            lambda: protections(gh, official, oid(os.environ["GITHUB_SHA"]), policy))
+        run(gh, policy, number, args.simulate, token, retry,
+            lambda: protections(gh, official, oid(os.environ["GITHUB_SHA"]), policy),
+            model_call=lambda key, payload, bound: openai(key, payload, bound, base_url=base_url))
     except (Stop, KeyError, TypeError, ValueError, OSError, RecursionError) as exc:
         print(str(exc) if isinstance(exc, Stop) else "Review stopped because required data was invalid.",
               file=sys.stderr)

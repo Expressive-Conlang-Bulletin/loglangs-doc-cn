@@ -1,5 +1,7 @@
 import copy
+import http.client
 import json
+import os
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
@@ -139,9 +141,8 @@ class ReviewTest(unittest.TestCase):
                                    model_call=self.infer(result))
 
     def pipeline(self, decision=ACCEPT, simulate=False):
-        real = review.model_review
-        with patch.object(review, "model_review", side_effect=lambda *a: real(*a, model_call=self.infer(decision))):
-            review.run(self.gh, self.policy, 7, simulate, "mock-key", "", lambda: None)
+        review.run(self.gh, self.policy, 7, simulate, "mock-key", "", lambda: None,
+                   model_call=self.infer(decision))
 
     def test_first_time_fork_pr_is_queued_and_exact_group_passes(self):
         self.pipeline()
@@ -235,10 +236,8 @@ class ReviewTest(unittest.TestCase):
         def failed(*_):
             self.calls.append("timeout")
             raise review.Stop("mock timeout")
-        real = review.model_review
-        with patch.object(review, "model_review", side_effect=lambda *args: real(*args, model_call=failed)):
-            for _ in range(2):
-                review.run(self.gh, self.policy, 7, False, "mock-key", "", lambda: None)
+        for _ in range(2):
+            review.run(self.gh, self.policy, 7, False, "mock-key", "", lambda: None, model_call=failed)
         self.assertEqual(self.calls, ["timeout"])
         self.assertEqual(self.gh.statuses, [])
         ledger = review.Ledger(self.gh)
@@ -283,6 +282,63 @@ class ReviewTest(unittest.TestCase):
                 with self.assertRaises((review.Stop, ValueError)):
                     review.openai("mock", payload, 20000)
 
+    def test_custom_backend_never_uses_the_default_key(self):
+        config = {"OPENAI_API_KEY": "default-key", "REVIEW_BASE_URL": "https://model.example.invalid/path/v1/",
+                  "REVIEW_API_KEY": "gateway-key"}
+        with patch.dict(os.environ, config, clear=True):
+            self.assertEqual(review.model_backend(), ("https://model.example.invalid/path/v1", "gateway-key"))
+        for secret in ("REVIEW_BASE_URL", "REVIEW_API_KEY"):
+            with self.subTest(secret=secret), patch.dict(os.environ, {**config, secret: ""}, clear=True):
+                with self.assertRaisesRegex(review.Stop, "both custom model Environment secrets"):
+                    review.model_backend()
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "default-key"}, clear=True):
+            self.assertEqual(review.model_backend(), (review.OPENAI_BASE_URL, "default-key"))
+
+    def test_custom_backend_rejects_unsafe_urls_without_echoing_them(self):
+        for base_url in ("http://model.example.invalid/v1", "https://user:pw@model.example.invalid/v1",
+                         "https://model.example.invalid/v1?q=sensitive", "https://model.example.invalid/#tag",
+                         "https://model.example.invalid:70000/v1", "https://model.example.invalid/v1\nmore"):
+            with self.subTest(base_url=base_url), patch.dict(os.environ, {
+                "REVIEW_BASE_URL": base_url, "REVIEW_API_KEY": "gateway-key",
+            }, clear=True):
+                with self.assertRaises(review.Stop) as exc:
+                    review.model_backend()
+                self.assertNotIn("model.example.invalid", str(exc.exception))
+                self.assertNotIn("gateway-key", str(exc.exception))
+
+    def test_custom_response_redacts_public_reason_and_uses_configured_path(self):
+        base_url = "https://model.example.invalid/gateway/v1"
+        token = "gateway-key"
+        payload = {"max_output_tokens": 2000}
+        raw = {**ACCEPT, "reason": f"修正译文 {base_url}, MODEL.EXAMPLE.INVALID, /gateway/v1, {token}"}
+        with patch.object(review, "request", return_value={
+            "status": "completed", "usage": {"input_tokens": 100, "output_tokens": 20},
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(raw)}]}],
+        }) as request:
+            result = review.openai(token, payload, 20000, base_url=base_url)
+            request.assert_called_once_with(base_url, token, "POST", "/responses", payload,
+                                            limit=100_000, timeout=45)
+        self.assertEqual(result["decision"], "accept")
+        self.assertIn("修正译文", result["reason"])
+        for secret in ("model.example.invalid", "gateway/v1", token):
+            self.assertNotIn(secret, result["reason"].casefold())
+
+    def test_transport_error_cannot_publish_custom_address(self):
+        opener = Mock()
+        opener.open.side_effect = http.client.InvalidURL("https://model.example.invalid/secret")
+        with patch.object(review.urllib.request, "build_opener", return_value=opener) as build:
+            with self.assertRaisesRegex(review.Stop, r"^API request failed or timed out\.$"):
+                review.request("https://model.example.invalid", "gateway-key", "POST", "/responses", {})
+            self.assertIsInstance(build.call_args.args[0], review.NoRedirect)
+
+    def test_custom_backend_version_binds_endpoint_and_key(self):
+        host = "https://model.example.invalid/v1"
+        first = review.settings(backend=(host, "gateway-key"))["version"]
+        self.assertEqual(first, review.settings(backend=(host, "gateway-key"))["version"])
+        for backend in ((host + "/other", "gateway-key"), (host, "replacement-key")):
+            self.assertNotEqual(first, review.settings(backend=backend)["version"])
+        self.assertNotEqual(first, self.policy["version"])
+
     def test_environment_must_pin_the_official_branch(self):
         gh = Mock()
         gh.tip.return_value = BASE
@@ -326,7 +382,11 @@ class ReviewTest(unittest.TestCase):
         self.assertNotIn("id-token:", workflow)
         self.assertEqual(workflow.count("ref: ${{ github.sha }}"), 3)
         self.assertEqual(workflow.count("persist-credentials: false"), 3)
-        self.assertEqual(workflow.count("secrets."), 1)
+        read_only, reviewer = workflow.split("\n  review:\n")
+        self.assertNotIn("secrets.", read_only)
+        for secret in ("COMMUNITY_OPENAI_API_KEY", "COMMUNITY_REVIEW_BASE_URL", "COMMUNITY_REVIEW_API_KEY"):
+            self.assertIn(f"secrets.{secret}", reviewer)
+        self.assertNotIn("vars.COMMUNITY_REVIEW_BASE_URL", workflow)
 
     def test_ruleset_readback_keeps_fork_updates_blocked(self):
         access = setup.rulesets()[1]["rules"][0]
