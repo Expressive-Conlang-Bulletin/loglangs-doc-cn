@@ -12,7 +12,7 @@ Eberban 是一种[逻辑语言](https://en.wikipedia.org/wiki/Engineered_languag
 
 Eberban 从 [Lojban](https://mw.lojban.org/papri/Lojban) 等逻辑语言汲取灵感，并尝试用新的方法实现上述目标。
 
-大部分资源托管在 [GitHub Pages](https://eberban.github.io/eberban/)，包括：
+多数资源托管在 [GitHub Pages](https://eberban.github.io/eberban/)，包括：
 
 - 解析器，把文本转换成树形结构，也可显示为层层嵌套的方框。
 - 词典，用于查找词语及其定义。
