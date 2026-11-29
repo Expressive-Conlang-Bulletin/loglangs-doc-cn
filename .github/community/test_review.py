@@ -5,6 +5,7 @@ import os
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 import review
@@ -153,6 +154,13 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(self.calls[0]["tools"], [])
         self.assertEqual(self.calls[0]["max_output_tokens"], 2000)
         self.assertTrue(self.calls[0]["text"]["format"]["strict"])
+
+    def test_approved_queue_submission_is_reported_for_build_dispatch(self):
+        with TemporaryDirectory() as tmp:
+            output = Path(tmp, "actions-output")
+            with patch.dict(os.environ, {"GITHUB_OUTPUT": str(output)}):
+                self.pipeline()
+            self.assertEqual(output.read_text(), "queued_pr=7\n")
 
     def test_spam_stays_open_and_cached(self):
         self.pipeline(REJECT)

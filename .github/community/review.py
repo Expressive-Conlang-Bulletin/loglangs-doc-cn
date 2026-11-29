@@ -674,6 +674,9 @@ def run(gh, policy, number, simulate, token, retry, guard, *, model_call=openai)
         if simulate:
             print(reason)
         else:
+            if decision == "accept" and (output := os.environ.get("GITHUB_OUTPUT")):
+                with open(output, "a", encoding="utf-8") as results:
+                    results.write(f"queued_pr={number}\n")
             gh.feedback(number, decision, reason, binding)
             if decision == "accept":
                 # Let GitHub advance the branch before the next paid review.
