@@ -75,6 +75,8 @@ jobs:
     concurrency:
       group: community-review
       cancel-in-progress: false
+    outputs:
+      queued_pr: ${{ steps.review-pr.outputs.queued_pr }}
     environment:
       name: community-review
       deployment: false
@@ -88,7 +90,8 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - run: python3 -B .github/community/review.py
+      - id: review-pr
+        run: python3 -B .github/community/review.py
         env:
           GH_TOKEN: ${{ github.token }}
           OPENAI_API_KEY: ${{ secrets.COMMUNITY_OPENAI_API_KEY }}
@@ -125,20 +128,34 @@ jobs:
           REVIEW_MODEL: ${{ vars.COMMUNITY_REVIEW_MODEL }}
 
   build-community:
+    needs: review
     if: >-
-      github.event_name == 'pull_request_target' && github.event.action == 'closed' &&
-      github.event.pull_request.merged && github.event.pull_request.base.ref == 'community' &&
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      always() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (needs.review.outputs.queued_pr != '' ||
+      (github.event_name == 'pull_request_target' && github.event.action == 'closed' &&
+      github.event.pull_request.merged && github.event.pull_request.base.ref == 'community'))
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
       actions: write
+      pull-requests: read
     steps:
-      - name: Request the read-only PDF build
+      - name: Confirm the merge and request the PDF build
         run: |
           [[ "$COMMUNITY_PR" =~ ^[1-9][0-9]*$ ]]
-          gh workflow run build-pdfs.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
-            -f "community_pr=$COMMUNITY_PR"
+          query='if .base.ref == "community" and .merged then "merged" elif .state == "closed" then "closed" else "waiting" end'
+          for attempt in {1..20}; do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$COMMUNITY_PR" --jq "$query") || status=waiting
+            if [[ "$status" == merged ]]; then
+              gh workflow run build-pdfs.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+                -f "community_pr=$COMMUNITY_PR"
+              exit 0
+            fi
+            if [[ "$status" == closed ]]; then exit 0; fi
+            sleep 4
+          done
+          echo "::error::The queue did not confirm the community merge in time."
+          exit 1
         env:
           GH_TOKEN: ${{ github.token }}
-          COMMUNITY_PR: ${{ github.event.number }}
+          COMMUNITY_PR: ${{ needs.review.outputs.queued_pr || github.event.number }}

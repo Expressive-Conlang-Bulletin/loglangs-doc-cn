@@ -56,7 +56,7 @@ gh secret set COMMUNITY_REVIEW_API_KEY --env community-review --repo Expressive-
 
 ## 安全与费用
 
-- PR 创建、更新、重新打开或转为待审时，从正式分支启动审查。仓库 Actions 事件策略只为 `.github/workflows/community-review.yml` 允许 `pull_request_target`，同时允许其 `push`、`schedule` 和 `workflow_dispatch`。每 15 分钟的调度补处理遗漏或等待中的审查。合并事件只提交构建请求，社区版在另一个无 Secrets 的只读工作流内构建。
+- PR 创建、更新、重新打开或转为待审时，从正式分支启动审查。仓库 Actions 事件策略只为 `.github/workflows/community-review.yml` 允许 `pull_request_target`，同时允许其 `push`、`schedule` 和 `workflow_dispatch`。每 15 分钟的调度补处理遗漏或等待中的审查。人工合并由 PR 关闭事件提交构建请求。自动合并由独立作业确认 GitHub 队列已实际合入后提交请求。社区版在无 Secrets 的只读工作流内构建。
 - 程序只从 GitHub API 读取 PR 数据，通过两个 Git 树和完整的 UTF-8 文本文件生成 Diff。受保护路径、无法评估的二进制、符号链接、子模块、执行权限变更、超大和不完整改动需要人工处理。PR 描述、仓库中的 `AGENTS.md` 和代码都无法改变审查指令。模型对一般内容可能误判；连锁内容变更和事实精审仍交给社区与正式版维护者。
 - PR 队列状态只在模型低风险接受时通过。入队带预期 head。复核实际候选提交的两个父提交和内容树，然后给这个队列提交发布状态。GitHub 管理最终合并，目标或队列候选变化需重新检查。账本的非强制更新让并发预留只有一个成功。收到请求失败、拒答或无效 JSON 时保留预留，不做自动重试。多个账号仍可消耗仓库总配额。
 - 所有新增 Workflow 都先审计，再在正式分支更新 `audited_workflows`。正式部署、凭据和 OIDC 信任应绑定正式分支或经保护的 Environment。若部署系统从 GitHub 监听事件，也要排除 `community`、`gh-readonly-queue/**` 和账本分支。需要跑社区构建时，用独立、无凭据、只读权限且限时的 Workflow。新增任何仓库级或组织级可继承 Secrets 前，先重新评估隔离范围。
