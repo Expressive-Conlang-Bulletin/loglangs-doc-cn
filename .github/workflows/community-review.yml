@@ -5,6 +5,9 @@ on:
     paths:
       - .github/community/**
       - .github/workflows/community-review.yml
+  pull_request_target:
+    branches: [community]
+    types: [opened, reopened, synchronize, ready_for_review, edited, closed]
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
@@ -62,7 +65,9 @@ jobs:
   review:
     if: >-
       (github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && !inputs.simulate && !inputs.check_backend)) &&
+      (github.event_name == 'workflow_dispatch' && !inputs.simulate && !inputs.check_backend) ||
+      (github.event_name == 'pull_request_target' && github.event.action != 'closed' &&
+      (github.event.action != 'edited' || github.event.changes.base))) &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       vars.COMMUNITY_REVIEW_MODE == 'merge'
     runs-on: ubuntu-24.04
@@ -118,3 +123,22 @@ jobs:
           REVIEW_BASE_URL: ${{ secrets.COMMUNITY_REVIEW_BASE_URL }}
           REVIEW_API_KEY: ${{ secrets.COMMUNITY_REVIEW_API_KEY }}
           REVIEW_MODEL: ${{ vars.COMMUNITY_REVIEW_MODEL }}
+
+  build-community:
+    if: >-
+      github.event_name == 'pull_request_target' && github.event.action == 'closed' &&
+      github.event.pull_request.merged && github.event.pull_request.base.ref == 'community' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Request the read-only PDF build
+        run: |
+          [[ "$COMMUNITY_PR" =~ ^[1-9][0-9]*$ ]]
+          gh workflow run build-pdfs.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            -f "community_pr=$COMMUNITY_PR"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMUNITY_PR: ${{ github.event.number }}

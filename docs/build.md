@@ -20,4 +20,8 @@ python3 tools/build.py --recipe large  # 构建大字版
 
 默认产物在 `dist/<书名>/`，大字版在 `dist/large/<书名>/`。每本书的 `typst/` 和 `tex/` 内都有对应的排版入口、PDF、源稿和模板。
 
-GitHub Actions 随正式分支更新构建 `standard` 版，并将两套 PDF 打包为 `book-pdfs` Artifact。同仓库的维护 PR 也可预览构建。 [PDF 构建记录](https://github.com/Expressive-Conlang-Bulletin/loglangs-doc-cn/actions/workflows/build-pdfs.yml)
+## GitHub Actions
+
+`community` 收到合并、默认分支（当前 `master`）更新时，有源稿 Markdown 变动或新纳入的提交以 `rebuild:` 开头才构建。也可以从同仓库的维护 PR 预览。`standard` 版的每份 PDF 都作为独立文件上传。 [PDF 构建记录](https://github.com/Expressive-Conlang-Bulletin/loglangs-doc-cn/actions/workflows/build-pdfs.yml)
+
+发布时，在合并到 `master` 的 **合并提交标题** 开头写 `release:`。该提交触发构建，成功后以构建启动的 UTC 时间生成版本（例如 `v20261129T120000Z`），并把同一次构建的 PDF 逐个附到 Release。 [正式发行](https://github.com/Expressive-Conlang-Bulletin/loglangs-doc-cn/releases)

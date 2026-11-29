@@ -11,7 +11,7 @@
    ```
    历史 Ruleset 对 `master`、`main`、`community` 和账本禁止强推与删除，且无 bypass。正式分支仅限仓库管理员通过 PR 合并。社区版通过单 PR 合并队列，管理员可用 PR-only bypass 人工合并。Actions GitHub App 只有状态检查信任关系。确认这些细节和其他继承规则可兼容。
 2. 确认 `community-review` Environment 只允许默认分支的 **branch** 规则（当前精确匹配 `master`），没有必需审批人。使用 OpenAI 时，将专用项目密钥保存到该 Environment 的 `COMMUNITY_OPENAI_API_KEY`。可在项目 Limits 设置 5 USD 并启用 **Enforce a hard limit**。使用其他 Responses API 服务时，按下文配置自定义地址和密钥。
-3. 用外部 Fork 创建一个小型勘误 PR，目标选 `community`。在 Actions → **Community review** → **Run workflow**，保持默认分支和 `simulate=true`，填写 PR 编号。预检通过后，设置仓库 Actions 变量 `COMMUNITY_REVIEW_MODE=merge`，等下一次定时运行或手动运行并取消 `simulate`。确认模型只调用一次、PR 被 GitHub 标为合并、合并提交保留两个父提交、正式分支未动，以及没有触发构建或部署。用垃圾 PR、修改 Workflow 的 PR、目标为默认分支的 PR 测试暂缓，再人工关闭测试 PR。测试时可先把每日限额设为 `0` 验证零调用路径，完成后恢复。
+3. 用外部 Fork 创建一个小型勘误 PR，目标选 `community`。在 Actions → **Community review** → **Run workflow**，保持默认分支和 `simulate=true`，填写 PR 编号。预检通过后，设置仓库 Actions 变量 `COMMUNITY_REVIEW_MODE=merge`，等下一次定时运行或手动运行并取消 `simulate`。确认模型只调用一次，PR 经 GitHub 队列生成双亲合并提交。若改动涉及源稿，检查社区 PDF 构建。用垃圾 PR、修改 Workflow 的 PR、目标为默认分支的 PR 测试暂缓，再人工关闭测试 PR。测试时可先把每日限额设为 `0` 验证零调用路径，完成后恢复。
 
 ### 自定义模型服务
 
@@ -51,12 +51,12 @@ gh secret set COMMUNITY_REVIEW_API_KEY --env community-review --repo Expressive-
 ## 发布正式版
 
 1. 仓库管理员在 GitHub 发起 `community → master` 的 PR。需要锁定审阅版本时，从已选定的 `community` SHA 建一个发布候选分支，用它作为 PR 的 head。复核译文、构建输入和自动化配置。使用信任环境测试排版。
-2. 确认 GitHub 上的 PR head 仍是核订版本，管理员通过 PR-only bypass 选择 **Create a merge commit**。这样下一次发布会保留共同祖先。Release、正式 PDF 和其他出版物使用该正式分支上的提交。
+2. 确认 GitHub 上的 PR head 仍是核订版本，管理员通过 PR-only bypass 选择 **Create a merge commit**。这样下一次发布会保留共同祖先。需要生成 Release 时，将合并提交标题改为以 `release:` 开头。构建成功后，工作流会为该提交发布带 UTC 标签的 Release 及独立 PDF。
 3. 正式版有独立修正时，可单独开 `master → community` 的同步 PR，由维护者合并。默认分支若从 `master` 改名为 `main`，先暂停，更新 Environment 的精确分支规则和仓库中的发布说明，再恢复。
 
 ## 安全与费用
 
-- 定时任务每 15 分钟采样。任务由默认分支启动，普通 Fork 无需审批执行审查。GitHub 可能延迟定时任务，也可能在公开仓库闲置 60 天后关闭调度。若待审队列较大，维护者可定向运行指定 PR。
+- PR 创建、更新、重新打开或转为待审时，从正式分支启动审查。仓库 Actions 事件策略只为 `.github/workflows/community-review.yml` 允许 `pull_request_target`，同时允许其 `push`、`schedule` 和 `workflow_dispatch`。每 15 分钟的调度补处理遗漏或等待中的审查。合并事件只提交构建请求，社区版在另一个无 Secrets 的只读工作流内构建。
 - 程序只从 GitHub API 读取 PR 数据，通过两个 Git 树和完整的 UTF-8 文本文件生成 Diff。受保护路径、无法评估的二进制、符号链接、子模块、执行权限变更、超大和不完整改动需要人工处理。PR 描述、仓库中的 `AGENTS.md` 和代码都无法改变审查指令。模型对一般内容可能误判；连锁内容变更和事实精审仍交给社区与正式版维护者。
 - PR 队列状态只在模型低风险接受时通过。入队带预期 head。复核实际候选提交的两个父提交和内容树，然后给这个队列提交发布状态。GitHub 管理最终合并，目标或队列候选变化需重新检查。账本的非强制更新让并发预留只有一个成功。收到请求失败、拒答或无效 JSON 时保留预留，不做自动重试。多个账号仍可消耗仓库总配额。
 - 所有新增 Workflow 都先审计，再在正式分支更新 `audited_workflows`。正式部署、凭据和 OIDC 信任应绑定正式分支或经保护的 Environment。若部署系统从 GitHub 监听事件，也要排除 `community`、`gh-readonly-queue/**` 和账本分支。需要跑社区构建时，用独立、无凭据、只读权限且限时的 Workflow。新增任何仓库级或组织级可继承 Secrets 前，先重新评估隔离范围。

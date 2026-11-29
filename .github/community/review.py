@@ -689,11 +689,15 @@ def main():
     try:
         event_name = os.environ["GITHUB_EVENT_NAME"]
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-        if event_name not in ("schedule", "workflow_dispatch"):
+        if event_name not in ("schedule", "workflow_dispatch", "pull_request_target"):
             raise Stop("Unexpected Actions event.")
         inputs = event.get("inputs") or {}
         number = integer(int(inputs["pr"]), 1, 10_000_000) if inputs.get("pr") else None
         retry = os.environ["GITHUB_RUN_ID"] if number and inputs.get("retry_failed") == "true" else ""
+        if event_name == "pull_request_target":
+            if event["action"] not in ("opened", "reopened", "synchronize", "ready_for_review", "edited"):
+                raise Stop("Unexpected pull request activity.")
+            number = integer(event["number"], 1, 10_000_000)
         backend = (OPENAI_BASE_URL, "") if args.simulate else model_backend()
         base_url, token = backend
         policy = settings(backend=backend)
