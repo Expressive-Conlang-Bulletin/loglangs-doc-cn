@@ -1,6 +1,6 @@
 # Eberban 参考语法
 
-简体中文译本，据原书 PDF 翻译。可参照 [Eberban 项目网站上的英文原文](https://eberban.github.io/eberban/books/refgram/book/index.html)。
+简体中文译本，据原书 PDF 翻译。英文原文见 [Eberban 项目网站](https://eberban.github.io/eberban/books/refgram/book/index.html)。
 
 ## 阅读目录
 
