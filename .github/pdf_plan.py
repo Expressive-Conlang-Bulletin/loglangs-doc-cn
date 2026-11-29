@@ -9,7 +9,8 @@ COMMUNITY = "community"
 DEFAULT_BRANCHES = {"main", "master", "base"}
 SOURCES = ":(glob)books/*/manuscript/**/*.md"
 BOOK_FILE = re.compile(r"books/([a-z0-9][a-z0-9-]*)/manuscript/[^/]+\.md")
-RELEASE_RECIPE = re.compile(r"release-([a-z0-9]+(?:-[a-z0-9]+)*)(?::.*)?")
+RECIPE_NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+RELEASE_RECIPE = re.compile(rf"release-({RECIPE_NAME})(?::.*)?")
 
 
 def git(*args):
@@ -30,18 +31,25 @@ def checkout_plan(event_name, event, ref, current, repo, community_merge):
         if sha(event["after"]) != current:
             raise ValueError("The push and checkout point to different commits.")
         before = sha(event["before"])
-        return (None if before == "0" * 40 else before), current, True
+        return (None if before == "0" * 40 else before), current, True, None
     if event_name == "pull_request":
         pr = event["pull_request"]
         if pr["head"]["repo"]["full_name"] == repo and pr["base"]["ref"] == official:
-            return sha(pr["base"]["sha"]), current, False
+            return sha(pr["base"]["sha"]), current, False, None
     if event_name == "workflow_dispatch" and ref == f"refs/heads/{official}":
-        number = event.get("inputs", {}).get("community_pr", "")
-        if re.fullmatch(r"[1-9][0-9]{0,8}", number):
-            target = sha(community_merge(repo, int(number)))
-            subprocess.run(["git", "merge-base", "--is-ancestor", target, "refs/remotes/origin/community"],
-                           check=True)
-            return sha(git("rev-parse", target + "^1").strip()), target, False
+        inputs = event.get("inputs") or {}
+        number = (inputs.get("community_pr") or "").strip()
+        recipe = (inputs.get("recipe") or "").strip()
+        if not number:
+            return None, current, False, recipe or "standard"
+        if recipe:
+            raise ValueError("Leave the recipe empty for a community PR build.")
+        if not re.fullmatch(r"[1-9][0-9]{0,8}", number):
+            raise ValueError("Expected a positive community PR number.")
+        target = sha(community_merge(repo, int(number)))
+        subprocess.run(["git", "merge-base", "--is-ancestor", target, "refs/remotes/origin/community"],
+                       check=True)
+        return sha(git("rev-parse", target + "^1").strip()), target, False, None
     return None
 
 
@@ -69,24 +77,31 @@ def release_recipe(message):
     return match[1] if match else None
 
 
-def plan(before, target, official_push):
-    release = release_recipe(git("show", "-s", "--format=%B", target)) if official_push else None
-    if release:
-        recipes = json.loads(git("show", f"{target}:tools/layout/recipes.json"))
-        if release not in recipes:
-            raise ValueError(f"Unknown release recipe: {release}.")
-    recipe = release or "standard"
+def automatic_build_needed(before, target):
     if before is None:
-        source_changed = any(BOOK_FILE.fullmatch(path) for path in files_at(target))
+        if any(BOOK_FILE.fullmatch(path) for path in files_at(target)):
+            return True
     else:
         result = subprocess.run(["git", "diff", "--no-ext-diff", "--no-textconv", "--quiet", before, target, "--", SOURCES])
-        if result.returncode not in (0, 1):
-            result.check_returncode()
-        source_changed = result.returncode == 1
+        if result.returncode == 1:
+            return True
+        result.check_returncode()
     messages = git("log", "-z", "--format=%B", f"{before}..{target}" if before else target)
-    rebuild = any(message.startswith("rebuild:") for message in messages.split("\0"))
-    if not (release or source_changed or rebuild):
-        return [], recipe
+    return any(message.startswith("rebuild:") for message in messages.split("\0"))
+
+
+def plan(before, target, official_push, *, manual_recipe=None):
+    release = release_recipe(git("show", "-s", "--format=%B", target)) if official_push else None
+    requested = manual_recipe if manual_recipe is not None else release
+    if requested is not None:
+        if not re.fullmatch(RECIPE_NAME, requested):
+            raise ValueError("Expected a valid PDF recipe name.")
+        recipes = json.loads(git("show", f"{target}:tools/layout/recipes.json"))
+        if requested not in recipes:
+            raise ValueError(f"Unknown PDF recipe: {requested}.")
+    elif not automatic_build_needed(before, target):
+        return [], "standard"
+    recipe = requested or "standard"
     books = sorted({match[1] for path in files_at(target) if (match := BOOK_FILE.fullmatch(path))})
     if not books:
         raise ValueError("The selected commit contains no books to build.")
@@ -104,8 +119,8 @@ def main():
                               merged_community_commit)
     if selection is None:
         return
-    before, target, official_push = selection
-    books, recipe = plan(before, target, official_push)
+    before, target, official_push, manual_recipe = selection
+    books, recipe = plan(before, target, official_push, manual_recipe=manual_recipe)
     if books:
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
             suffix = "" if recipe == "standard" else f"-{recipe}"

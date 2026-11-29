@@ -7,16 +7,20 @@ on:
     branches: [main, master, base]
   workflow_dispatch:
     inputs:
+      recipe:
+        description: PDF layout recipe (standard, large, or another configured name)
+        required: false
+        type: string
       community_pr:
-        description: A merged PR into community
-        required: true
+        description: Used by community automation. Leave blank for a manual build.
+        required: false
         type: string
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && format('community-build-{0}', inputs.community_pr) || format('pdf-run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.community_pr != '' && format('community-build-{0}', inputs.community_pr) || format('pdf-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && inputs.community_pr != '' }}
 
 jobs:
   plan:
