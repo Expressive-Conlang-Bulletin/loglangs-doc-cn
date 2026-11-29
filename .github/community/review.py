@@ -20,6 +20,7 @@ from pathlib import Path
 
 COMMUNITY = "community"
 STATE = "community-review-state"
+ENVIRONMENT = "community-review"
 WORKFLOW = ".github/workflows/community-review.yml"
 STATUS = "community/semantic-review"
 ACTIONS_APP = 15368
@@ -145,7 +146,10 @@ class GitHub:
         tree = self.call(f"/git/trees/{oid(sha)}?recursive=1")
         if tree["sha"] != sha or tree.get("truncated") is not False:
             raise Stop("GitHub could not supply the complete tree. Please request manual review.")
-        return {entry["path"]: entry for entry in tree["tree"] if entry["type"] != "tree"}
+        entries = {entry["path"]: entry for entry in tree["tree"]}
+        if len(entries) != len(tree["tree"]) or any("\ufffd" in path for path in entries):
+            raise Stop("GitHub could not supply unique paths for the complete tree.")
+        return {path: entry for path, entry in entries.items() if entry["type"] != "tree"}
 
     def blob(self, entry):
         if entry is None:
@@ -508,6 +512,16 @@ def protections(gh, official, revision, policy):
         raise Stop("The workflow can only run on the repository's official default branch.")
     if gh.tip(official) != revision:
         raise Stop("A newer official revision is available. Run the current workflow.")
+
+    environment = f"/environments/{ENVIRONMENT}"
+    if gh.call(environment)["deployment_branch_policy"] != {
+        "protected_branches": False, "custom_branch_policies": True,
+    }:
+        raise Stop("Restrict the review environment to the official branch before enabling merges.")
+    branches = gh.call(environment + "/deployment-branch-policies")["branch_policies"]
+    if [(entry["type"], entry["name"]) for entry in branches] != [("branch", official)]:
+        raise Stop("The review environment must allow only the official branch, with no tags.")
+
     def rules(branch):
         return gh.call(f"/rules/branches/{branch}")
 

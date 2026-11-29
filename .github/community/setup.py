@@ -5,9 +5,9 @@ import os
 import subprocess
 import sys
 
-from review import ACTIONS_APP, COMMUNITY, EMPTY, QUEUE_POLICY, STATE, STATUS, GitHub, HTTPFailure, Stop, encode, oid, settings
+from review import (ACTIONS_APP, COMMUNITY, EMPTY, ENVIRONMENT, QUEUE_POLICY, STATE, STATUS,
+                    GitHub, HTTPFailure, Stop, encode, oid, settings)
 
-ENVIRONMENT = "community-review"
 APPROVAL = {"type": "pull_request", "parameters": {
     "dismiss_stale_reviews_on_push": False, "require_code_owner_review": False,
     "require_last_push_approval": False, "required_approving_review_count": 0,

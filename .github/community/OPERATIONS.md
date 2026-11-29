@@ -1,6 +1,6 @@
 # 社区合并维护手册
 
-`master` 是本仓库的默认分支和正式版。自动合并支援 GitHub 公开组织仓库，使用标准 GitHub-hosted runner、GitHub Merge Queue 和 OpenAI Responses API。仓库的原有本地构建方式无需接入 Actions。
+`master` 是本仓库的默认分支和正式版。自动合并支持 GitHub 公开组织仓库，使用标准 GitHub-hosted runner、GitHub Merge Queue 和 OpenAI Responses API。仓库的原有本地构建方式无需接入 Actions。
 
 ## 首次配置
 

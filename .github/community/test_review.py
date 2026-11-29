@@ -3,7 +3,7 @@ import json
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import review
 import setup
@@ -278,6 +278,27 @@ class ReviewTest(unittest.TestCase):
             }):
                 with self.assertRaises((review.Stop, ValueError)):
                     review.openai("mock", payload, 20000)
+
+    def test_environment_must_pin_the_official_branch(self):
+        gh = Mock()
+        gh.tip.return_value = BASE
+        config = {"protected_branches": False, "custom_branch_policies": True}
+        for pattern in ({"type": "tag", "name": "master"},
+                        {"type": "branch", "name": "community"}):
+            with self.subTest(pattern=pattern):
+                gh.call.side_effect = [{"default_branch": "master"},
+                                       {"deployment_branch_policy": config},
+                                       {"branch_policies": [pattern]}]
+                with self.assertRaisesRegex(review.Stop, "only the official branch"):
+                    review.protections(gh, "master", BASE, self.policy)
+
+    def test_tree_rejects_ambiguous_paths(self):
+        gh = review.GitHub(self.gh.repo, "mock-token")
+        with patch.object(gh, "call", return_value={"sha": TREE, "truncated": False, "tree": [
+            {"path": "ambiguous", "type": "blob"}, {"path": "ambiguous", "type": "blob"}
+        ]}):
+            with self.assertRaisesRegex(review.Stop, "unique paths"):
+                gh.tree(TREE)
 
     def test_rulesets_and_workflow_isolate_official_and_external_code(self):
         history, official, queue = setup.rulesets()
