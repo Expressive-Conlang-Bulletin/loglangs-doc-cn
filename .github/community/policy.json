@@ -14,7 +14,7 @@
   "daily_reviews": 20,
   "daily_author_reviews": 3,
   "scan_size": 12,
-  "audited_workflows": [".github/workflows/community-review.yml", ".github/workflows/build-pdfs.yml"],
+  "audited_workflows": [".github/workflows/community-review.yml", ".github/workflows/build-pdfs.yml", ".github/workflows/release-pdfs.yml"],
   "models": {
     "gpt-6-luna": {"input_microusd_per_mtok": 100000, "output_microusd_per_mtok": 500000, "reasoning": "none"}
   },

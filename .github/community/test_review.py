@@ -387,7 +387,7 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(queue["conditions"]["ref_name"]["include"], ["refs/heads/community"])
         self.assertEqual(queue["rules"][1]["parameters"]["max_entries_to_merge"], 1)
         workflow = Path(__file__).resolve().parents[2].joinpath(review.WORKFLOW).read_text()
-        for entry in ("pull_request_target:", "merge_group:", "pull_request:", "workflow_run:"):
+        for entry in ("merge_group:", "pull_request:", "workflow_run:"):
             self.assertNotIn(entry, workflow)
         self.assertIn("branches: [main, master]", workflow)
         self.assertIn("deployment: false", workflow)
@@ -399,10 +399,15 @@ class ReviewTest(unittest.TestCase):
         for secret in ("COMMUNITY_OPENAI_API_KEY", "COMMUNITY_REVIEW_BASE_URL", "COMMUNITY_REVIEW_API_KEY"):
             self.assertIn(f"secrets.{secret}", reviewer)
         self.assertNotIn("vars.COMMUNITY_REVIEW_BASE_URL", workflow)
-        backend_check = workflow.split("\n  check-backend:\n")[1]
+        backend_check = workflow.split("\n  check-backend:\n")[1].split("\n  build-community:\n")[0]
         self.assertIn("github.run_attempt == '1'", backend_check)
         self.assertNotIn(": write", backend_check)
         self.assertNotIn("GH_TOKEN:", backend_check)
+        self.assertIn("pull_request_target:\n    branches: [community]", workflow)
+        bridge = workflow.split("\n  build-community:\n")[1]
+        self.assertIn("github.event.pull_request.merged", bridge)
+        self.assertNotIn("secrets.", bridge)
+        self.assertNotIn("actions/checkout", bridge)
 
     def test_ruleset_readback_keeps_fork_updates_blocked(self):
         access = setup.rulesets()[1]["rules"][0]

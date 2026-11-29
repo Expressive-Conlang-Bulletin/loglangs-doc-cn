@@ -1,0 +1,85 @@
+name: Publish book PDFs
+
+on:
+  workflow_run:
+    workflows: [Build book PDFs]
+    branches: [main, master, base]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  release:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch &&
+      startsWith(github.event.workflow_run.head_commit.message, 'release:')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    concurrency:
+      group: book-pdf-release-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify the official build
+        id: version
+        run: |
+          [[ "$TARGET" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$MESSAGE" == release:* ]]
+          workflow_path=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID" --jq '.path')
+          [[ "${workflow_path%%@*}" == .github/workflows/build-pdfs.yml ]]
+          version=$(date -u -d "$BUILD_TIME" '+v%Y%m%dT%H%M%SZ')
+          echo "tag=$version" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_ID: ${{ github.event.workflow_run.id }}
+          BUILD_TIME: ${{ github.event.workflow_run.created_at }}
+          TARGET: ${{ github.event.workflow_run.head_sha }}
+          MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '*.pdf'
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          path: ${{ runner.temp }}/release-pdfs
+
+      - name: Publish PDFs as individual release assets
+        run: |
+          shopt -s nullglob
+          pdfs=("$RUNNER_TEMP"/release-pdfs/*.pdf)
+          (( ${#pdfs[@]} >= 2 ))
+          for pdf in "${pdfs[@]}"; do
+            [[ "$(head -c 5 "$pdf")" == '%PDF-' ]]
+            case "$pdf" in
+              *-typst.pdf) test -f "${pdf%-typst.pdf}-latex.pdf" ;;
+              *-latex.pdf) test -f "${pdf%-latex.pdf}-typst.pdf" ;;
+              *) exit 1 ;;
+            esac
+          done
+
+          if ! gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f "ref=refs/tags/$TAG" -f "sha=$TARGET" >/dev/null; then
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object | .type+":"+ .sha')
+            [[ "$existing" == "commit:$TARGET" ]]
+          fi
+          notes="正式译稿 PDF。构建提交 $TARGET。Actions 构建 $BUILD_ID。"
+          if current=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,body); then
+            jq -e --arg notes "$notes" ' .body == $notes ' <<< "$current" >/dev/null
+            if [[ "$(jq -r .isDraft <<< "$current")" == false ]]; then exit 0; fi
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "$TAG" --notes "$notes"
+          fi
+          gh release upload "$TAG" "${pdfs[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          BUILD_ID: ${{ github.event.workflow_run.id }}
+          TARGET: ${{ github.event.workflow_run.head_sha }}
