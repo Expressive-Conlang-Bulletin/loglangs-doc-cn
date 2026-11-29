@@ -34,6 +34,8 @@ jobs:
     outputs:
       target: ${{ steps.plan.outputs.target }}
       books: ${{ steps.plan.outputs.books }}
+      recipe: ${{ steps.plan.outputs.recipe }}
+      suffix: ${{ steps.plan.outputs.suffix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,14 +95,22 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/book-build"
           python="$RUNNER_TEMP/book-build/bin/python"
           "$python" -m pip install -r tools/requirements.txt
-          "$python" tools/build.py "$BOOK"
+          "$python" tools/build.py --recipe "$RECIPE" "$BOOK"
+          output=dist
+          if [[ "$RECIPE" != standard ]]; then output="dist/$RECIPE"; fi
+          files="$RUNNER_TEMP/book-pdfs"
+          mkdir -p "$files"
+          install -m 644 "$output/$BOOK/typst/$BOOK-typst.pdf" "$files/$BOOK-typst$SUFFIX.pdf"
+          install -m 644 "$output/$BOOK/tex/$BOOK-latex.pdf" "$files/$BOOK-latex$SUFFIX.pdf"
         env:
           BOOK: ${{ matrix.book }}
+          RECIPE: ${{ needs.plan.outputs.recipe }}
+          SUFFIX: ${{ needs.plan.outputs.suffix }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.book }}-typst.pdf
-          path: dist/${{ matrix.book }}/typst/${{ matrix.book }}-typst.pdf
+          name: ${{ matrix.book }}-typst${{ needs.plan.outputs.suffix }}.pdf
+          path: ${{ runner.temp }}/book-pdfs/${{ matrix.book }}-typst${{ needs.plan.outputs.suffix }}.pdf
           archive: false
           if-no-files-found: error
           retention-days: 30
@@ -108,8 +118,8 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.book }}-latex.pdf
-          path: dist/${{ matrix.book }}/tex/${{ matrix.book }}-latex.pdf
+          name: ${{ matrix.book }}-latex${{ needs.plan.outputs.suffix }}.pdf
+          path: ${{ runner.temp }}/book-pdfs/${{ matrix.book }}-latex${{ needs.plan.outputs.suffix }}.pdf
           archive: false
           if-no-files-found: error
           retention-days: 30
