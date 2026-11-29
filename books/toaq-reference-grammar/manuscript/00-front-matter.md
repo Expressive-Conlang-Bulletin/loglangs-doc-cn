@@ -1,6 +1,6 @@
 # Toaq 参考语法
 
-简体中文译本，据 Toaq Gamma 参考语法的 PDF 翻译。书中 Toaq 拼写、调号和逐词例句按该版保留。PDF 未加载的图示在相关章节注明。可参照[官网上的 Gamma 版原文](https://toaq.net/gamma/refgram/01/)。
+简体中文译本，据 Toaq Gamma 参考语法的 PDF 翻译。Toaq 拼写、调号、例句和语法说明均以该版为准。 [Gamma 原文](https://toaq.net/gamma/refgram/01/)
 
 ## 目录
 
